@@ -5,6 +5,9 @@
 
 **Стек:** React Native + TypeScript + Expo SDK 58. Работает в **Expo Go** на iOS и Android без публикации в сторах.
 
+
+**Презентация проекта:** [docs/MyDoc-presentation.pdf](docs/MyDoc-presentation.pdf)
+
 ## Запуск
 
 ```bash
