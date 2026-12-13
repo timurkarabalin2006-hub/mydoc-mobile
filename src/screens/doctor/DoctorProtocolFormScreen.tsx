@@ -4,7 +4,7 @@ import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 
-import { TemplatePreset, getPatientProtocols, getTemplates, saveProtocol } from '../../core';
+import { TemplatePreset, getPatient, getPatientProtocols, getTemplates, saveProtocol } from '../../core';
 import { Avatar, Button, Card, Chip, ErrorView, Input, LoadingView, SectionTitle } from '../../components/ui';
 import { useQuery } from '../../hooks/useQuery';
 import { DoctorStackParamList } from '../../navigation/types';
@@ -22,14 +22,26 @@ export function DoctorProtocolFormScreen({ route, navigation }: Props) {
   const [saving, setSaving] = useState(false);
 
   const q = useQuery(`form:${appointment.id}`, async () => {
-    const templates = await getTemplates(appointment.clinicId);
-    const existing = (await getPatientProtocols(appointment.patientId, appointment.clinicId)).find(
-      (p) => p.appointmentId === appointment.id,
-    );
-    return { templates, existing };
+    const [templates, existing, patient] = await Promise.all([
+      getTemplates(appointment.clinicId),
+      getPatientProtocols(appointment.patientId, appointment.clinicId).then((list) =>
+        list.find((p) => p.appointmentId === appointment.id),
+      ),
+      getPatient(appointment.patientId).catch(() => null),
+    ]);
+    return { templates, existing, patient };
   });
   const templates = q.data?.templates ?? [];
   const template = templates.find((t) => t.id === templateId);
+  const allergies = q.data?.patient?.allergies ?? [];
+
+  const recsText = `${values.recommendations ?? ''} ${values.text ?? ''}`.toLowerCase();
+  const matchedAllergies = allergies.filter((a) => {
+    const clean = a.trim().toLowerCase();
+    if (!clean) return false;
+    const stem = clean.slice(0, Math.min(clean.length, 6));
+    return recsText.includes(stem);
+  });
 
   // Первичное заполнение: сохранённый протокол или жалобы, которые пациент указал при записи
   const initialized = useRef(false);
@@ -70,7 +82,7 @@ export function DoctorProtocolFormScreen({ route, navigation }: Props) {
 
   const applyPreset = (preset: TemplatePreset) => {
     const apply = () => {
-      setValues((v) => ({ ...v, ...preset.values }));
+      setValues({ ...preset.values });
       setMissing([]);
     };
     if (!hasText) return apply();
@@ -104,8 +116,8 @@ export function DoctorProtocolFormScreen({ route, navigation }: Props) {
   return (
     <KeyboardAvoidingView
       style={{ flex: 1, backgroundColor: colors.bg }}
-      behavior="padding"
-      keyboardVerticalOffset={insets.top + (Platform.OS === 'ios' ? 44 : 56)}
+      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      keyboardVerticalOffset={Platform.OS === 'ios' ? insets.top + 44 : 0}
     >
       <ScrollView contentContainerStyle={st.content} keyboardShouldPersistTaps="handled">
         <Card style={st.patient}>
@@ -117,6 +129,15 @@ export function DoctorProtocolFormScreen({ route, navigation }: Props) {
             </Text>
           </View>
         </Card>
+
+        {allergies.length > 0 ? (
+          <View style={st.allergyBanner}>
+            <Ionicons name="warning" size={17} color={colors.danger} />
+            <Text style={st.allergyBannerText}>
+              Аллергии из карты пациента: {allergies.join(', ')}
+            </Text>
+          </View>
+        ) : null}
 
         {q.loading && !q.data ? (
           <LoadingView message="Загружаем шаблоны…" />
@@ -150,18 +171,32 @@ export function DoctorProtocolFormScreen({ route, navigation }: Props) {
                 <SectionTitle>{template.title}</SectionTitle>
                 <Card>
                   {template.fields.map((f) => (
-                    <Input
-                      key={f.key}
-                      label={`${f.label}${f.required ? ' *' : ''}`}
-                      placeholder={f.required ? 'Обязательное поле' : 'Необязательно'}
-                      value={values[f.key] ?? ''}
-                      onChangeText={(text) => {
-                        setValues((v) => ({ ...v, [f.key]: text }));
-                        if (text.trim()) setMissing((m) => m.filter((k) => k !== f.key));
-                      }}
-                      multiline
-                      error={missing.includes(f.key) ? 'Заполните это поле' : null}
-                    />
+                    <React.Fragment key={f.key}>
+                      <Input
+                        label={`${f.label}${f.required ? ' *' : ''}`}
+                        placeholder={f.required ? 'Обязательное поле' : 'Необязательно'}
+                        value={values[f.key] ?? ''}
+                        onChangeText={(text) => {
+                          setValues((v) => ({ ...v, [f.key]: text }));
+                          if (text.trim()) setMissing((m) => m.filter((k) => k !== f.key));
+                        }}
+                        multiline
+                        error={missing.includes(f.key) ? 'Заполните это поле' : null}
+                      />
+                      {(f.key === 'recommendations' || f.key === 'text') && matchedAllergies.length > 0 ? (
+                        <View style={st.matchAlert}>
+                          <Ionicons name="alert-circle" size={18} color={colors.danger} />
+                          <View style={{ flex: 1 }}>
+                            <Text style={st.matchAlertTitle}>
+                              Совпадение со списком аллергий пациента: {matchedAllergies.join(', ')}
+                            </Text>
+                            <Text style={st.matchAlertSub}>
+                              Проверка по списку аллергий из карты пациента — проверьте назначение
+                            </Text>
+                          </View>
+                        </View>
+                      ) : null}
+                    </React.Fragment>
                   ))}
                 </Card>
               </>
@@ -186,5 +221,10 @@ const st = StyleSheet.create({
   presets: { marginTop: spacing.lg, backgroundColor: colors.primarySoft, borderRadius: radii.lg, padding: spacing.md, gap: 10 },
   presetsHead: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   presetsTitle: { fontSize: 14, fontWeight: '700', color: colors.primary },
+  allergyBanner: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: spacing.md, backgroundColor: colors.dangerSoft, borderRadius: radii.md, borderWidth: 1, borderColor: colors.dangerBorder, padding: spacing.md },
+  allergyBannerText: { flex: 1, fontSize: 13, fontWeight: '700', color: colors.danger, lineHeight: 18 },
+  matchAlert: { flexDirection: 'row', alignItems: 'flex-start', gap: 8, marginTop: -4, marginBottom: spacing.md, backgroundColor: colors.dangerSoft, borderRadius: radii.md, borderWidth: 1, borderColor: colors.dangerBorder, padding: spacing.md },
+  matchAlertTitle: { fontSize: 13, fontWeight: '700', color: colors.danger, lineHeight: 18 },
+  matchAlertSub: { fontSize: 12, color: colors.textSecondary, marginTop: 2, lineHeight: 16 },
   footer: { paddingHorizontal: spacing.lg, paddingTop: 12, backgroundColor: colors.surface, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
 });

@@ -2,7 +2,7 @@ import { Appointment } from '../core';
 
 export type PatientTabParamList = {
   PatientClinics: undefined;
-  PatientBooking: undefined;
+  PatientBooking: { presetKeyword?: string; presetComplaint?: string; presetId?: number } | undefined;
   PatientAppointments: undefined;
   PatientProtocols: undefined;
   PatientProfile: undefined;

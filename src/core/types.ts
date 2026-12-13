@@ -13,13 +13,15 @@ export interface Session {
 export interface Clinic { id: string; name: string; address: string }
 export interface Service { id: string; name: string; price: number; durationMin: number }
 export interface Doctor { id: string; name: string; specialty: string }
-export interface Patient { id: string; fullName: string; iin: string; phone: string; birthDate: string }
+export interface Patient { id: string; fullName: string; iin: string; phone: string; birthDate: string; allergies?: string[] }
 export interface Appointment {
   id: string; clinicId: string; doctorId: string; doctorName: string;
   patientId: string; patientName: string; serviceName: string;
   startsAt: string; status: 'planned' | 'done' | 'cancelled';
   /** Жалобы, которые пациент указал при записи (доп. функция) */
   complaints?: string;
+  /** Пациент подтвердил, что придёт на приём (анти-no-show) */
+  confirmed?: boolean;
 }
 export interface TemplateField { key: string; label: string; required: boolean }
 export interface TemplatePreset { label: string; values: Record<string, string> }

@@ -1,7 +1,7 @@
-import React, { useMemo, useState } from 'react';
-import { Alert, KeyboardAvoidingView, Pressable, StyleSheet, Text, View } from 'react-native';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Alert, KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { BottomTabNavigationProp } from '@react-navigation/bottom-tabs';
-import { useNavigation } from '@react-navigation/native';
+import { RouteProp, useNavigation, useRoute } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
 
 import { Doctor, Service, createAppointment, getDoctors, getServices, getSlots, patientIdFor } from '../../core';
@@ -15,6 +15,7 @@ import { colors, radii, shadow, spacing } from '../../theme';
 import { buildDaysRange, formatDateRu, formatPriceKzt, getErrorMessage, getTodayYmd } from '../../utils/format';
 
 type Nav = BottomTabNavigationProp<PatientTabParamList, 'PatientBooking'>;
+type Route = RouteProp<PatientTabParamList, 'PatientBooking'>;
 
 interface Selection {
   clinicId?: string;
@@ -26,6 +27,7 @@ const EMPTY: Selection = { service: null, doctor: null, time: null };
 
 export function PatientBookingScreen() {
   const navigation = useNavigation<Nav>();
+  const route = useRoute<Route>();
   const { session, selectedClinic } = useApp();
   const clinicId = selectedClinic?.id;
   const days = useMemo(() => buildDaysRange(0, 14), []);
@@ -46,6 +48,30 @@ export function PatientBookingScreen() {
     clinicId && service && doctor ? `slots:${clinicId}:${service.id}:${doctor.id}:${date}` : null,
     () => getSlots(clinicId!, doctor!.id, date, service!.id),
   );
+
+  const lastPresetId = useRef<number | null>(null);
+  useEffect(() => {
+    const p = route.params;
+    if (!p?.presetId || p.presetId === lastPresetId.current || !services.data || !clinicId) return;
+    lastPresetId.current = p.presetId;
+    if (p.presetComplaint) setComplaints(p.presetComplaint);
+    if (p.presetKeyword) {
+      const kw = p.presetKeyword.toLowerCase();
+      const matched = services.data.find((s) => s.name.toLowerCase().includes(kw));
+      if (matched) setSel({ clinicId, service: matched, doctor: null, time: null });
+    }
+  }, [route.params, services.data, clinicId]);
+
+  useEffect(() => {
+    if (clinicId && service && !doctor && doctors.data?.length === 1) {
+      const onlyDoctor = doctors.data[0];
+      setSel((prev) =>
+        prev.clinicId === clinicId && prev.service?.id === service.id && !prev.doctor
+          ? { ...prev, doctor: onlyDoctor, time: null }
+          : prev,
+      );
+    }
+  }, [clinicId, service, doctor, doctors.data]);
 
   const pickService = (s: Service) => setSel({ clinicId, service: s, doctor: null, time: null });
   const pickDoctor = (d: Doctor) => setSel({ ...current, clinicId, doctor: d, time: null });
@@ -84,7 +110,7 @@ export function PatientBookingScreen() {
   const ready = !!(service && doctor && time);
 
   return (
-    <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding">
+    <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <Screen
         title="Запись к врачу"
         footer={

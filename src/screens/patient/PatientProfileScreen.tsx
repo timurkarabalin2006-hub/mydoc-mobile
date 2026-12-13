@@ -6,7 +6,7 @@ import { useApp } from '../../context/AppContext';
 import { Avatar, Button, Card, ClinicGate, ErrorView, InfoRow, LoadingView, Screen, SectionTitle } from '../../components/ui';
 import { useQuery } from '../../hooks/useQuery';
 import { colors, spacing } from '../../theme';
-import { formatBirthDateRu } from '../../utils/format';
+import { formatBirthDateRu, getErrorMessage } from '../../utils/format';
 
 const maskIin = (iin: string) => (iin.length === 12 ? `${iin.slice(0, 6)}••••${iin.slice(-2)}` : iin || 'Не указан');
 
@@ -25,7 +25,19 @@ export function PatientProfileScreen() {
   const askReset = () =>
     Alert.alert('Сбросить демо-данные?', 'Записи и протоколы вернутся к исходному набору', [
       { text: 'Отмена', style: 'cancel' },
-      { text: 'Сбросить', style: 'destructive', onPress: async () => { await resetDemo(); await q.reload(); } },
+      {
+        text: 'Сбросить',
+        style: 'destructive',
+        onPress: async () => {
+          try {
+            await resetDemo();
+            await q.reload();
+            Alert.alert('Готово', 'Демо-данные сброшены');
+          } catch (e) {
+            Alert.alert('Не удалось сбросить', getErrorMessage(e));
+          }
+        },
+      },
     ]);
 
   return (

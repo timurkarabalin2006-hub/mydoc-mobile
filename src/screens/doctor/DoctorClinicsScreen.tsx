@@ -6,6 +6,7 @@ import { isDemo, resetDemo } from '../../core';
 import { useApp } from '../../context/AppContext';
 import { Avatar, Button, Card, EmptyView, ErrorView, IconCircle, LoadingView, Screen, SectionTitle } from '../../components/ui';
 import { colors, spacing } from '../../theme';
+import { getErrorMessage } from '../../utils/format';
 
 export function DoctorClinicsScreen() {
   const { session, clinics, selectedClinic, selectClinic, clinicsLoading, clinicsError, reloadClinics, signOut } = useApp();
@@ -19,7 +20,18 @@ export function DoctorClinicsScreen() {
   const askReset = () =>
     Alert.alert('Сбросить демо-данные?', 'Записи и протоколы вернутся к исходному набору', [
       { text: 'Отмена', style: 'cancel' },
-      { text: 'Сбросить', style: 'destructive', onPress: () => void resetDemo() },
+      {
+        text: 'Сбросить',
+        style: 'destructive',
+        onPress: async () => {
+          try {
+            await resetDemo();
+            Alert.alert('Готово', 'Демо-данные сброшены');
+          } catch (e) {
+            Alert.alert('Не удалось сбросить', getErrorMessage(e));
+          }
+        },
+      },
     ]);
 
   return (

@@ -91,7 +91,9 @@ async function demoState(): Promise<DemoState> {
 async function saveDemo(patch: Partial<DemoState>) {
   await save(DEMO_KEY, { ...(await demoState()), ...patch });
 }
-export const resetDemo = () => drop(DEMO_KEY);
+export async function resetDemo(): Promise<void> {
+  await Promise.all([drop(DEMO_KEY), drop('demo:seen'), drop('demo:confirmed'), drop('demo:treatment')]);
+}
 
 /* ---------- Справочники живого API (кэшируются в http.ts) ---------- */
 
@@ -187,11 +189,13 @@ async function journal(query: Record<string, string>, clinicId: string, fallback
     names.set(pid, (await getPatient(pid).catch(() => undefined))?.fullName || `Пациент №${pid}`);
   }
   const complaints = await load<Record<string, string>>(localKey('complaints'), {});
+  const confirmed = await load<Record<string, true>>(localKey('confirmed'), {});
   return rows.map((r) => {
     const date = normDate(r.day) || normDate(r.dateadd) || fallbackDate;
     const serviceId = String(r.details?.[0]?.service_id ?? '');
+    const id = String(r.id);
     return withStatus({
-      id: String(r.id),
+      id,
       clinicId,
       doctorId: String(r.master_id),
       doctorName: staff.get(String(r.master_id)) ?? 'Врач',
@@ -200,24 +204,35 @@ async function journal(query: Record<string, string>, clinicId: string, fallback
       serviceName: services.get(serviceId) ?? 'Приём',
       startsAt: `${date}T${normTime(r.timefrom)}:00`,
       status: Number(r.status) === 0 ? 'cancelled' : 'planned',
-      complaints: complaints[String(r.id)],
+      complaints: complaints[id],
+      confirmed: Boolean(confirmed[id]),
     });
   });
 }
 
 export async function getPatientAppointments(patientId: string, clinicId: string): Promise<Appointment[]> {
-  const list = isDemo()
-    ? (await demoState()).appointments.filter((a) => a.patientId === patientId && a.clinicId === clinicId).map(withStatus)
-    : await journal({ patient_id: patientId }, clinicId);
+  let list: Appointment[];
+  if (isDemo()) {
+    const confirmed = await load<Record<string, true>>(localKey('confirmed'), {});
+    list = (await demoState()).appointments
+      .filter((a) => a.patientId === patientId && a.clinicId === clinicId)
+      .map((a) => withStatus({ ...a, confirmed: Boolean(confirmed[a.id]) }));
+  } else {
+    list = await journal({ patient_id: patientId }, clinicId);
+  }
   return list.sort(byTime);
 }
 
 export async function getDoctorSchedule(doctorId: string, clinicId: string, date: string): Promise<Appointment[]> {
-  const list = isDemo()
-    ? (await demoState()).appointments
-        .filter((a) => a.doctorId === doctorId && a.clinicId === clinicId && a.startsAt.startsWith(date))
-        .map(withStatus)
-    : (await journal({ master_id: doctorId, day: date }, clinicId, date)).filter((a) => a.startsAt.startsWith(date));
+  let list: Appointment[];
+  if (isDemo()) {
+    const confirmed = await load<Record<string, true>>(localKey('confirmed'), {});
+    list = (await demoState()).appointments
+      .filter((a) => a.doctorId === doctorId && a.clinicId === clinicId && a.startsAt.startsWith(date))
+      .map((a) => withStatus({ ...a, confirmed: Boolean(confirmed[a.id]) }));
+  } else {
+    list = (await journal({ master_id: doctorId, day: date }, clinicId, date)).filter((a) => a.startsAt.startsWith(date));
+  }
   const result = list.filter((a) => a.status !== 'cancelled').sort(byTime);
   await remember(...result);
   return result;
@@ -274,6 +289,11 @@ export async function cancelAppointment(id: string, clinicId?: string): Promise<
   }
   const { appointments } = await demoState();
   await saveDemo({ appointments: appointments.map((a) => (a.id === id ? { ...a, status: 'cancelled' as const } : a)) });
+}
+
+export async function confirmAppointment(id: string): Promise<void> {
+  const all = await load<Record<string, true>>(localKey('confirmed'), {});
+  await save(localKey('confirmed'), { ...all, [id]: true });
 }
 
 // Приёмы, которые видело это устройство: нужны, чтобы привязать протокол к приёму
@@ -347,10 +367,29 @@ export async function getPatientProtocols(patientId: string, clinicId: string): 
   return [...local, ...remote].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 }
 
+/* ---------- План лечения (чеклист на сегодня) ---------- */
+
+const treatmentKey = (protocolId: string) => `${ymd(new Date())}:${protocolId}`;
+
+export async function getTreatmentDone(protocolId: string): Promise<string[]> {
+  const all = await load<Record<string, string[]>>(localKey('treatment'), {});
+  return all[treatmentKey(protocolId)] ?? [];
+}
+
+export async function toggleTreatmentDone(protocolId: string, itemKey: string): Promise<string[]> {
+  const all = await load<Record<string, string[]>>(localKey('treatment'), {});
+  const k = treatmentKey(protocolId);
+  const current = all[k] ?? [];
+  const next = current.includes(itemKey) ? current.filter((x) => x !== itemKey) : [...current, itemKey];
+  await save(localKey('treatment'), { ...all, [k]: next });
+  return next;
+}
+
 /* ---------- Вход и сессия ---------- */
 
 async function findLive(path: '/patients' | '/users', field: string, phone: string): Promise<any[]> {
   const d = digits(phone).replace(/^8(?=\d{10}$)/, '7');
+  if (d.length < 10) return [];
   for (const v of [d, `+${d}`, `8${d.slice(1)}`]) {
     const rows = toArray(await request('GET', path, { [field]: v, limit: 50 }));
     if (rows.length) return rows;

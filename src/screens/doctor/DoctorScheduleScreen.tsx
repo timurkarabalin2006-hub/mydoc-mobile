@@ -64,6 +64,12 @@ export function DoctorScheduleScreen() {
               subtitle={a.patientName}
               onPress={() => navigation.navigate('DoctorPatientCard', { appointment: a })}
             >
+              {a.confirmed && a.status === 'planned' ? (
+                <View style={st.confirmedRow}>
+                  <Ionicons name="checkmark-circle-outline" size={15} color={colors.success} />
+                  <Text style={st.confirmedText}>Пациент подтвердил визит</Text>
+                </View>
+              ) : null}
               {a.complaints ? (
                 <View style={st.complaints}>
                   <Ionicons name="chatbox-ellipses-outline" size={15} color={colors.warning} />
@@ -88,12 +94,14 @@ function Stat({ value, label, accent }: { value: number; label: string; accent?:
 }
 
 const st = StyleSheet.create({
-  summary: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: spacing.xl, marginBottom: spacing.md },
+  summary: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginTop: spacing.xl, marginBottom: spacing.md },
   summaryDate: { fontSize: 18, fontWeight: '700', color: colors.text, flex: 1 },
   stats: { flexDirection: 'row', gap: 6 },
   stat: { flexDirection: 'row', alignItems: 'baseline', gap: 4, backgroundColor: colors.surface, paddingHorizontal: 10, paddingVertical: 6, borderRadius: radii.pill },
   statValue: { fontSize: 15, fontWeight: '800', color: colors.text },
   statLabel: { fontSize: 12, color: colors.textSecondary },
-  complaints: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: spacing.md, backgroundColor: colors.warningSoft, borderRadius: 10, paddingHorizontal: 10, paddingVertical: 8 },
+  confirmedRow: { flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', gap: 5, marginTop: spacing.sm, backgroundColor: colors.successSoft, borderRadius: radii.pill, paddingHorizontal: 10, paddingVertical: 5 },
+  confirmedText: { fontSize: 12, fontWeight: '700', color: colors.success },
+  complaints: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: spacing.sm, backgroundColor: colors.warningSoft, borderRadius: 10, paddingHorizontal: 10, paddingVertical: 8 },
   complaintsText: { flex: 1, fontSize: 13, color: colors.warning, fontWeight: '600' },
 });
