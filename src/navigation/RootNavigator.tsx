@@ -38,7 +38,8 @@ const tabOptions = (icons: Record<string, IconName>): ((p: { route: { name: stri
     tabBarActiveTintColor: colors.primary,
     tabBarInactiveTintColor: colors.textMuted,
     tabBarStyle: { backgroundColor: colors.surface, borderTopColor: colors.border, borderTopWidth: StyleSheet.hairlineWidth },
-    tabBarLabelStyle: { fontSize: 11, fontWeight: '600' },
+    tabBarLabelStyle: { fontSize: 10, fontWeight: '600' },
+    tabBarAllowFontScaling: false,
     tabBarIcon: ({ color, focused }) => {
       const base = icons[route.name] ?? 'ellipse';
       return <Ionicons name={(focused ? base : `${base}-outline`) as IconName} size={24} color={color} />;
@@ -57,7 +58,7 @@ function PatientTabs() {
       })}
     >
       <PatientTab.Screen name="PatientClinics" component={PatientClinicsScreen} options={{ title: 'Главная' }} />
-      <PatientTab.Screen name="PatientBooking" component={PatientBookingScreen} options={{ title: 'Записаться' }} />
+      <PatientTab.Screen name="PatientBooking" component={PatientBookingScreen} options={{ title: 'Запись' }} />
       <PatientTab.Screen name="PatientAppointments" component={PatientAppointmentsScreen} options={{ title: 'Визиты' }} />
       <PatientTab.Screen name="PatientProtocols" component={PatientProtocolsScreen} options={{ title: 'Протоколы' }} />
       <PatientTab.Screen name="PatientProfile" component={PatientProfileScreen} options={{ title: 'Профиль' }} />
